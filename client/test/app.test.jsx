@@ -27,6 +27,61 @@ beforeEach(() => {
   useEditor.mockReturnValue(null);
 });
 
+test("formatting controls target the draft immediately and symbols insert literal text", async () => {
+  const chain = {};
+  for (const method of ["focus", "selectAll", "toggleHeading", "toggleBold", "toggleItalic", "toggleUnderline", "toggleBulletList", "toggleOrderedList", "toggleBlockquote", "setColor", "unsetColor", "setFontFamily", "unsetFontFamily", "insertContent"]) chain[method] = jest.fn(() => chain);
+  chain.run = jest.fn(() => true);
+  useEditor.mockReturnValue(/** @type {import("@tiptap/react").Editor} */ (/** @type {unknown} */ ({
+    setEditable: jest.fn(), isActive: () => false, getAttributes: () => ({ color: "rgb(220, 38, 38)", fontFamily: "Georgia" }),
+    state: { selection: { empty: true } }, getText: () => "Existing words", chain: () => chain,
+  })));
+  signedInApi(); render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Edit Study plan" }));
+  for (const name of ["Bold", "Italic", "Underline", "Heading", "Bullet list", "Numbered list", "Quote block"])
+    await userEvent.click(screen.getByRole("button", { name }));
+  expect(chain.toggleItalic).toHaveBeenCalled();
+  expect(chain.toggleHeading).toHaveBeenCalledWith({ level: 2 });
+  expect(chain.selectAll).toHaveBeenCalled();
+  await userEvent.selectOptions(screen.getByLabelText("Text font"), "Arial");
+  expect(chain.setFontFamily).toHaveBeenCalledWith("Arial");
+  await userEvent.selectOptions(screen.getByLabelText("Text font"), "");
+  expect(chain.unsetFontFamily).toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Reset colour" }));
+  expect(chain.unsetColor).toHaveBeenCalled();
+  await userEvent.selectOptions(screen.getByLabelText("Insert special character"), "<");
+  expect(chain.insertContent).toHaveBeenCalledWith({ type: "text", text: "<" });
+});
+
+test("profile photo is resized before saving and invalid image files are rejected", async () => {
+  const close = jest.fn();
+  const originalBitmap = global.createImageBitmap;
+  global.createImageBitmap = jest.fn().mockResolvedValue({ width: 800, height: 600, close });
+  const context = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(/** @type {CanvasRenderingContext2D} */ (/** @type {unknown} */ ({ fillRect: jest.fn(), drawImage: jest.fn() })));
+  const dataUrl = "data:image/jpeg;base64,/9j/AAAAAAAAAAAA";
+  const encode = jest.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(dataUrl);
+  signedInApi((path) => path === "/profile" ? Promise.resolve({ user: { ...testUser, avatar: dataUrl } }) : undefined);
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: /Warisha Personal workspace/ }));
+  try {
+    const input = screen.getByLabelText("Profile photo");
+    await userEvent.upload(input, new File(["photo"], "photo.png", { type: "image/png" }));
+    expect(await screen.findByAltText("Profile preview")).toHaveAttribute("src", dataUrl);
+    expect(close).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+    expect(screen.queryByAltText("Profile preview")).not.toBeInTheDocument();
+    await userEvent.upload(input, new File(["photo"], "photo.png", { type: "image/png" }));
+    await screen.findByAltText("Profile preview");
+    await userEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/profile", { method: "PUT", body: JSON.stringify({ name: "Warisha", avatar: dataUrl }) }));
+    global.createImageBitmap = jest.fn().mockRejectedValue(new Error("Invalid image"));
+    await userEvent.upload(input, new File(["broken"], "bad.png", { type: "image/png" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be opened");
+    const large = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "large.png", { type: "image/png" });
+    await userEvent.upload(input, large);
+    expect(await screen.findByRole("alert")).toHaveTextContent("under 5 MB");
+  } finally { context.mockRestore(); encode.mockRestore(); global.createImageBitmap = originalBitmap; }
+});
+
 test("dirty editor cancellation preserves saved title and supports keep editing", async () => {
   signedInApi();
   render(<App />);
@@ -113,6 +168,23 @@ function signedInApi(handler) {
   });
 }
 
+test("pin and unpin persist through API and reorder the note cards", async () => {
+  const second = { ...testNote, id: 2, title: "Important" };
+  api.mockImplementation((path, options) => {
+    if (path === "/auth/me") return Promise.resolve({ user: testUser });
+    if (path === "/notes" && !options) return Promise.resolve({ notes: [testNote, second] });
+    return Promise.resolve(null);
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Pin Important" }));
+  expect(api).toHaveBeenCalledWith("/notes/2/pin", { method: "PUT", body: JSON.stringify({ pinned: true }) });
+  expect(screen.getByRole("button", { name: "Unpin Important" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getAllByRole("article")[0]).toHaveTextContent("Important");
+  await userEvent.click(screen.getByRole("button", { name: "Unpin Important" }));
+  expect(api).toHaveBeenCalledWith("/notes/2/pin", { method: "PUT", body: JSON.stringify({ pinned: false }) });
+  expect(screen.getByRole("button", { name: "Pin Important" })).toHaveAttribute("aria-pressed", "false");
+});
+
 test("delete dialog traps keyboard focus, Escape cancels and restores the opener", async () => {
   signedInApi();
   render(<App />);
@@ -153,13 +225,25 @@ test("profile and signout use current user and clear the workspace", async () =>
   await user.click(
     await screen.findByRole("button", { name: /Warisha Personal workspace/ }),
   );
-  expect(screen.getByText("one@example.com")).toBeInTheDocument();
+  expect(screen.getByLabelText("Email address")).toHaveValue("one@example.com");
+  expect(screen.getByLabelText("Email address")).toHaveAttribute("readonly");
   await user.click(screen.getByRole("button", { name: "Sign out ↗" }));
   expect(
     await screen.findByRole("heading", { name: "Welcome back." }),
   ).toBeInTheDocument();
   expect(api).toHaveBeenCalledWith("/auth/logout", { method: "POST" });
 });
+test("profile changes save and the updated name appears in the workspace", async () => {
+  signedInApi((path, options) => path === "/profile" ? Promise.resolve({ user: { ...testUser, ...JSON.parse(options.body) } }) : undefined);
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: /Warisha Personal workspace/ }));
+  await userEvent.clear(screen.getByLabelText("Your name"));
+  await userEvent.type(screen.getByLabelText("Your name"), "Updated Name");
+  await userEvent.click(screen.getByRole("button", { name: "Save profile" }));
+  expect(api).toHaveBeenCalledWith("/profile", { method: "PUT", body: JSON.stringify({ name: "Updated Name", avatar: null }) });
+  expect(await screen.findByRole("button", { name: /Updated Name Personal workspace/ })).toBeInTheDocument();
+});
+
 test("notes load failure supports retry without hiding the error", async () => {
   let calls = 0;
   api.mockImplementation((path) => {
@@ -323,7 +407,7 @@ test("a slow save locks the draft until the request finishes", async () => {
   await user.type(title, "Slow save");
   await user.click(screen.getByRole("button", { name: "Save note" }));
   expect(title).toBeDisabled();
-  expect(setEditable).toHaveBeenLastCalledWith(false);
+  expect(setEditable).toHaveBeenLastCalledWith(false, false);
   finish({ note: { ...testNote, title: "Slow save" } });
   expect(
     await screen.findByRole("heading", { name: "Slow save" }),

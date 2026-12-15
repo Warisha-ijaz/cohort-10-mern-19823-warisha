@@ -45,6 +45,7 @@ function cleanContent(content) {
       "br",
       "strong",
       "em",
+      "u",
       "s",
       "ul",
       "ol",
@@ -55,14 +56,31 @@ function cleanContent(content) {
       "code",
       "pre",
       "hr",
+      "span",
     ],
-    allowedAttributes: {},
+    allowedAttributes: { span: ["style"] },
+    allowedStyles: {
+      span: {
+        color: [/^#[0-9a-f]{6}$/i, /^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i],
+        "font-family": [/^["']?(Arial|Georgia|Verdana|Times New Roman|Courier New)["']?$/i],
+      },
+    },
   });
 }
 const digest = (token) => createHash("sha256").update(token).digest("hex");
 const canonicalContent = (content) =>
   z.string().max(100000).parse(cleanContent(content));
 const idParam = z.coerce.number().int().positive().safe();
+function validAvatar(value) {
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) return false;
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.length > 90000 || bytes.length < 12) return false;
+  if (match[1] === "png") return bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+  if (match[1] === "jpeg") return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  return bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+}
+const profileData = z.object({ name: z.string().trim().min(2).max(80), avatar: z.string().max(120050).refine(validAvatar, "Use a PNG, JPEG or WebP photo under 90 KB.").nullable() });
 /** @param {import("express").RequestHandler} handler @returns {import("express").RequestHandler} */
 function asyncRoute(handler) {
   return async (req, res, next) => {
@@ -117,7 +135,8 @@ export function createApp({
     if (!req.user) throw new Error("Authenticated identity missing");
     return req.user;
   };
-  const safeUser = ({ id, name, email }) => ({ id, name, email });
+  /** @param {import("../../types.js").User} user */
+  const safeUser = ({ id, name, email, avatar }) => ({ id, name, email, ...(avatar ? { avatar } : {}) });
   async function newSession(res, user) {
     const token = randomBytes(32).toString("hex");
     const maxAge = 7 * 24 * 60 * 60 * 1000;
@@ -209,6 +228,12 @@ export function createApp({
   app.get("/api/auth/me", asyncRoute(requireUser), (req, res) =>
     res.json({ user: safeUser(authenticatedUser(req)) }),
   );
+  app.put("/api/profile", asyncRoute(requireUser), asyncRoute(async (req, res) => {
+    const data = profileData.parse(req.body);
+    const user = await repository.updateProfile(authenticatedUser(req).id, data);
+    logger.info({ userId: user.id, event: "profile_updated" }, "Profile updated");
+    res.json({ user: safeUser(user) });
+  }));
   app.get(
     "/api/notes",
     asyncRoute(requireUser),
@@ -292,6 +317,14 @@ export function createApp({
     }),
   );
   app.post("/api/notes", asyncRoute(requireUser), asyncRoute(save));
+  app.put("/api/notes/:id/pin", asyncRoute(requireUser), asyncRoute(async (req, res) => {
+    const { pinned } = z.object({ pinned: z.boolean() }).parse(req.body);
+    const id = idParam.parse(req.params.id);
+    if (!(await repository.setPinned(authenticatedUser(req).id, id, pinned)))
+      return res.status(404).json({ error: "Note not found." });
+    logger.info({ userId: authenticatedUser(req).id, noteId: id, event: pinned ? "note_pinned" : "note_unpinned" }, "Note pin updated");
+    res.status(204).end();
+  }));
   app.put("/api/notes/:id", asyncRoute(requireUser), asyncRoute(save));
   app.delete(
     "/api/notes/:id",

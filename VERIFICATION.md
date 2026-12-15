@@ -1,5 +1,23 @@
 # Verification status
 
+## Local feature update — December 15, 2026
+
+Final follow-up verification: 27 backend + 25 frontend tests passed (52 total); typecheck, build and real MySQL integration passed. Added draft formatting/symbol insertion, photo resizing/removal/failure-path and atomic profile rollback checks. Backend line coverage 90.14%, frontend 83.88%. Fresh dependency audit: zero vulnerabilities. Fresh Sonar analysis is pending project-token confirmation; no new gate result is claimed.
+
+- Symbols menu inserts punctuation, quote marks, keyboard special characters and decorative bullets/check/star/arrow as literal text at the editor selection. Quote block label clarifies its distinct formatting role. Browser checked double quote/comma/star and @/< /& insertion; HTML-sensitive characters are text-escaped. Temporary drafts discarded. Typecheck and build passed.
+
+- Live-preview follow-up: browser screenshot reproduced the native blue selection painting selected red text white. Added an explicit translucent selection style with inherited foreground colour. Screenshot verification before saving shows red, italic Georgia text on a light lavender selection. Temporary drafts were discarded; no saved user note was edited. This follow-up changes CSS only.
+
+- Formatting follow-up: added font-family choices with an explicit server allowlist, preserved selection on formatting buttons, and made no-selection formatting apply to all existing body text. Toolbar values now follow editor transactions. Real browser verified red + Italic + Georgia together, including save/reload/reopen. The temporary verification note was moved to recoverable Trash; the two pre-existing user notes were not changed.
+
+- Added a darker purple/light background theme, text colour/reset, underline, live editor word count, database-backed Pin/Unpin, and profile name/photo editing. Existing saved notes were preserved; additive note_pins/user_profiles tables were created with db:setup.
+- 26 backend + 23 frontend tests passed (49 total). Typecheck and production build passed. Real MySQL integration passed including cross-user pin protection, unpin and profile persistence across login. Only this integration run's temporary accounts were cleaned.
+- Browser acceptance with an isolated example.test account: colour applied to three words, word count 3, save/reload/reopen retained colour and underline; Pin survived reload. Uploaded a local test image, cropped/resized to 256px, saved new name/photo, confirmed image loads after reload and fresh login. Logged out the test account afterwards. The isolated browser account and test note remain; no real user profile or notes were changed.
+- Fixed editor setEditable emitting an update on initial open, so unchanged notes no longer show a false unsaved-changes warning.
+- Colour sanitizer permits only hex/RGB text colour on spans; unsafe styles and SVG photo data are rejected. Tests cover profile ownership, immutable sign-in email and unsafe image formats/signatures.
+- No fresh SonarQube scan for these features; December 5 scan below is historical. No Git push, PR change or portal submission for this update. New package installation audit reported zero vulnerabilities on December 15.
+- Current tests are not exhaustive across all browsers, image files and mobile layouts. Existing backup JSON does not carry profile or pin state.
+
 ## Final local checks — December 5, 2026
 
 This section supersedes older pending statuses below.

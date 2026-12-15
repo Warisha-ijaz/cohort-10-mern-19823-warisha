@@ -8,6 +8,8 @@ A React + Node.js + MySQL notes application built against the 10Pearls Shine MER
 - Private notes scoped to the signed-in user on every data-access operation.
 - Create, read, edit, move to Trash and restore; rich-text editor with headings, emphasis, lists, and quotes.
 - Responsive dashboard, recent notes, search, optional profile screen, delete confirmation, unsaved-change warning.
+- Purple theme, persistent Pin/Unpin (pinned notes appear first), live editor word count, underline and text colour/reset. Choose Arial, Georgia, Verdana, Times New Roman or Courier New in the editor. Select words to format part of a note; with no text selected, formatting applies to the entire note body. Colour, font and emphasis persist on save and in JSON backups. Pin state is stored separately and is not included in exported copies.
+- Edit profile name and upload/change/remove a profile photo. PNG/JPEG/WebP files up to 5 MB are cropped and resized locally to a 256px square before storage. The sign-in email is read-only. Profile changes persist across reload and login.
 - Server-side HTML sanitization, bcrypt password hashing, random server sessions stored as hashes, HttpOnly cookies, mutation origin checks, authentication rate limiting, and security headers.
 - Pino request/response and activity logging without logging note bodies or passwords; global exception middleware.
 - Mocha/Chai + Supertest backend tests, Jest + React Testing Library frontend tests, SonarQube configuration.
@@ -26,7 +28,7 @@ CREATE USER IF NOT EXISTS 'shine_notes'@'localhost' IDENTIFIED BY 'REPLACE_WITH_
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX, REFERENCES ON shine_notes.* TO 'shine_notes'@'localhost';
 ```
 
-Copy `server/.env.example` to `server/.env` and set DB_PASSWORD to the local password chosen above. Run `npm run db:setup` from the project root. The schema creates users, notes, sessions, and note_trash without dropping existing tables. If the database administrator creates the tables manually from `server/schema.sql`, the runtime user only needs SELECT, INSERT, UPDATE, and DELETE privileges. `server/.env` is gitignored.
+Copy `server/.env.example` to `server/.env` and set DB_PASSWORD to the local password chosen above. Run `npm run db:setup` from the project root, including when upgrading an existing installation. The schema creates users, notes, sessions, note_trash, note_pins, and user_profiles without dropping existing tables. If the database administrator creates the tables manually from `server/schema.sql`, the runtime user only needs SELECT, INSERT, UPDATE, and DELETE privileges. `server/.env` is gitignored.
 
 ## Install and run
 

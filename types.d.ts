@@ -1,4 +1,5 @@
 export interface User {
+  avatar?: string | null;
   id: number;
   name: string;
   email: string;
@@ -11,6 +12,7 @@ export interface NoteInput {
   content: string;
 }
 export interface Note extends NoteInput {
+  pinned?: boolean | number;
   id: number;
   created_at: string | Date;
   updated_at: string | Date;
@@ -35,6 +37,8 @@ export interface SqlPool extends SqlExecutor {
   getConnection(): Promise<SqlConnection>;
 }
 export interface Repository {
+  updateProfile(userId: number, data: {name: string; avatar: string | null}): Promise<User>;
+  setPinned(userId: number, id: number, pinned: boolean): Promise<boolean>;
   findUser(email: string): Promise<StoredUser | undefined>;
   createUser(data: {
     name: string;

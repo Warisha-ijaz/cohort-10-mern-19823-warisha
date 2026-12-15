@@ -14,6 +14,18 @@ class MemoryRepository {
   /** @type {(import("../../types.js").Note & {user_id:number})[]} */
   notes = [];
   trashed = new Set();
+  async updateProfile(id, data) {
+    const user = this.users.find((u) => u.id === id);
+    if (!user) throw new Error("Missing user");
+    Object.assign(user, data);
+    return user;
+  }
+  async setPinned(userId, id, pinned) {
+    const n = this.notes.find((n) => n.id === id && n.user_id === userId && !this.trashed.has(id));
+    if (!n) return false;
+    n.pinned = pinned;
+    return true;
+  }
   /** @param {string} email */
   async findUser(email) {
     return this.users.find((u) => u.email === email);
@@ -107,6 +119,52 @@ describe("Authentication and private notes API", function () {
       .post("/api/auth/signup")
       .set("Origin", origin)
       .send({ name: "Warisha", email, password: "MyStrongPass123!" });
+  it("preserves text colour but strips unsafe styles through save and import", async () => {
+    const a = request.agent(app);
+    await signup(a);
+    const content = '<p><u><em><span style="color: #e63946; font-family: Georgia; position: fixed; background-image: url(javascript:alert(1))" onclick="alert(1)">Red words</span></em></u></p>';
+    const response = await a.post("/api/notes").set("Origin", origin).send({ title: "Colours", content });
+    expect(response.status).eq(201);
+    expect(response.body.note.content).contains("color:#e63946");
+    expect(response.body.note.content).contains("<u>");
+    expect(response.body.note.content).contains("<em>").and.contains("font-family:Georgia");
+    expect(response.body.note.content).not.match(/position|background|onclick|javascript/);
+    await a.post("/api/notes/import").set("Origin", origin).send({ format: "folio-notes-v1", notes: [{ title: "Imported colour", content }] }).expect(201);
+    const notes = (await a.get("/api/notes")).body.notes;
+    expect(notes[1].content).contains("color:#e63946");
+    expect(notes[1].content).contains("font-family:Georgia");
+  });
+  it("pins only owned active notes and supports unpinning", async () => {
+    const a = request.agent(app), b = request.agent(app);
+    await signup(a); await signup(b, "other@example.com");
+    const created = await a.post("/api/notes").set("Origin", origin).send({ title: "Pin me", content: "<p>Important</p>" });
+    const path = `/api/notes/${created.body.note.id}/pin`;
+    await b.put(path).set("Origin", origin).send({ pinned: true }).expect(404);
+    await a.put(path).set("Origin", origin).send({ pinned: "true" }).expect(400);
+    await a.put(path).set("Origin", origin).send({ pinned: true }).expect(204);
+    expect((await a.get("/api/notes")).body.notes[0].pinned).eq(true);
+    await a.put(path).set("Origin", origin).send({ pinned: false }).expect(204);
+    expect((await a.get("/api/notes")).body.notes[0].pinned).eq(false);
+    await a.delete(`/api/notes/${created.body.note.id}`).set("Origin", origin).expect(204);
+    await a.put(path).set("Origin", origin).send({ pinned: true }).expect(404);
+  });
+  it("updates only the signed-in profile, persists across login, and rejects unsafe photos", async () => {
+    const a = request.agent(app), b = request.agent(app);
+    await signup(a); await signup(b, "other@example.com");
+    const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1cAAAAASUVORK5CYII=";
+    const response = await a.put("/api/profile").set("Origin", origin).send({ name: "Updated Name", avatar, id: 2, email: "hijack@example.com" }).expect(200);
+    expect(response.body.user).include({ name: "Updated Name", email: "one@example.com", avatar });
+    expect(response.body.user).not.have.property("password_hash");
+    expect((await b.get("/api/auth/me")).body.user.name).eq("Warisha");
+    await a.put("/api/profile").set("Origin", origin).send({ name: "Updated Name", avatar: "data:image/svg+xml;base64,PHN2Zz4=" }).expect(400);
+    await a.put("/api/profile").set("Origin", origin).send({ name: "Updated Name", avatar: "data:image/png;base64,bm90YW5pbWFnZQ==" }).expect(400);
+    await a.post("/api/auth/logout").set("Origin", origin).expect(204);
+    const login = await a.post("/api/auth/login").set("Origin", origin).send({ email: "one@example.com", password: "MyStrongPass123!" }).expect(200);
+    expect(login.body.user.avatar).eq(avatar);
+    await a.put("/api/profile").set("Origin", origin).send({ name: "Updated Name", avatar: null }).expect(200);
+    expect((await a.get("/api/auth/me")).body.user).not.have.property("avatar");
+    await request(app).put("/api/profile").set("Origin", origin).send({ name: "Anonymous", avatar: null }).expect(401);
+  });
   it("moves notes to private trash and restores without losing content", async () => {
     const a = request.agent(app),
       b = request.agent(app);
@@ -428,6 +486,51 @@ describe("Authentication and private notes API", function () {
   });
 });
 describe("MySQL data access ownership boundaries", () => {
+  it("commits profile name/photo together and rolls back failures while releasing the connection", async () => {
+    const calls = [];
+    let fail = false;
+    const failure = new Error("Profile insert failed");
+    /** @type {import("../../types.js").SqlConnection} */
+    const connection = {
+      beginTransaction: async () => { calls.push("begin"); },
+      execute: async (sql, args) => {
+        calls.push({ sql, args });
+        if (fail && sql.startsWith("INSERT")) throw failure;
+        return sql.startsWith("SELECT") ? [[{ id: 2, name: "New", email: "me@example.test", avatar: null }]] : [{ affectedRows: 1 }];
+      },
+      commit: async () => { calls.push("commit"); },
+      rollback: async () => { calls.push("rollback"); if (fail) throw new Error("Rollback failed"); },
+      release: () => { calls.push("release"); },
+    };
+    const repo = new MysqlRepository({ execute: async () => { throw new Error("Use transaction"); }, getConnection: async () => connection });
+    const result = await repo.updateProfile(2, { name: "New", avatar: null });
+    expect(result.id).eq(2);
+    expect(calls[1].args).deep.eq(["New", 2]);
+    expect(calls.slice(-2)).deep.eq(["commit", "release"]);
+    fail = true; let caught;
+    try { await repo.updateProfile(2, { name: "New", avatar: null }); } catch (error) { caught = error; }
+    expect(caught).eq(failure);
+    expect(calls.slice(-2)).deep.eq(["rollback", "release"]);
+  });
+  it("checks owned active notes before pinning and scopes unpin deletion", async () => {
+    const calls = [];
+    let exists = false;
+    const repo = new MysqlRepository({
+      execute: async (sql, args) => {
+        calls.push({ sql, args });
+        return sql.startsWith("SELECT") ? [exists ? [{ id: 8 }] : []] : [{ affectedRows: 1 }];
+      },
+      getConnection: async () => { throw new Error("Not used"); },
+    });
+    expect(await repo.setPinned(2, 8, true)).eq(false);
+    expect(calls).length(1);
+    exists = true;
+    expect(await repo.setPinned(2, 8, true)).eq(true);
+    expect(calls[2].sql).contains("INSERT IGNORE").and.contains("user_id=?");
+    expect(calls[2].args).deep.eq([8, 2]);
+    expect(await repo.setPinned(2, 8, false)).eq(true);
+    expect(calls[4].sql).contains("DELETE p").and.contains("n.user_id=?");
+  });
   it("does not read a note after an update affects no owned active row", async () => {
     let calls = 0;
     const repo = new MysqlRepository({

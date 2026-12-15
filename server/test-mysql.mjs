@@ -74,6 +74,13 @@ try {
     );
   assert.equal(rows[0].title, "Updated");
   assert.equal(rows[0].content, content);
+  await a.put(`/api/notes/${id}/pin`).set("Origin", origin).send({ pinned: true }).expect(204);
+  assert.equal((await a.get("/api/notes")).body.notes[0].pinned, 1);
+  await b.put(`/api/notes/${id}/pin`).set("Origin", origin).send({ pinned: false }).expect(404);
+  const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1cAAAAASUVORK5CYII=";
+  await a.put("/api/profile").set("Origin", origin).send({ name: "Updated integration name", avatar }).expect(200);
+  assert.equal((await a.get("/api/auth/me")).body.user.avatar, avatar);
+  assert.equal((await b.get("/api/auth/me")).body.user.name, "Isolated integration account");
   assert.equal(
     (await a.post("/api/auth/logout").set("Origin", origin)).status,
     204,
@@ -89,6 +96,10 @@ try {
     200,
   );
   assert.equal((await a.get("/api/notes")).body.notes[0].id, id);
+  assert.equal((await a.get("/api/auth/me")).body.user.name, "Updated integration name");
+  assert.equal((await a.get("/api/auth/me")).body.user.avatar, avatar);
+  await a.put(`/api/notes/${id}/pin`).set("Origin", origin).send({ pinned: false }).expect(204);
+  assert.equal((await a.get("/api/notes")).body.notes[0].pinned, 0);
   assert.equal(
     (await a.delete(`/api/notes/${id}`).set("Origin", origin)).status,
     204,
@@ -131,7 +142,7 @@ try {
   assert.equal((await a.get("/api/notes")).body.notes.length, 3);
   assert.equal((await b.get("/api/notes")).body.notes.length, 0);
   console.log(
-    "PASS: real MySQL registration, rich text, persistence, isolation, update, logout/login, trash/restore and transactional import.",
+    "PASS: real MySQL registration, rich text, persistence, isolation, update, logout/login, trash/restore, transactional import, pin/unpin and profile name/photo persistence.",
   );
 } catch (error) {
   testFailure = error;

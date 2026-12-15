@@ -11,10 +11,10 @@
       "total": 0
     },
     "dependencies": {
-      "prod": 168,
+      "prod": 169,
       "dev": 573,
-      "optional": 91,
-      "peer": 19,
+      "optional": 90,
+      "peer": 18,
       "peerOptional": 0,
       "total": 754
     }

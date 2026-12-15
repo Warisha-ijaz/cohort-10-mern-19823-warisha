@@ -20,7 +20,7 @@ export class MysqlRepository {
   /** @param {string} email @returns {Promise<import("../../types.js").StoredUser|undefined>} */
   async findUser(email) {
     const [rows] = await this.pool.execute(
-      "SELECT id,name,email,password_hash FROM users WHERE email=?",
+      "SELECT u.id,u.name,u.email,u.password_hash,p.avatar FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.email=?",
       [email],
     );
     return /** @type {import("../../types.js").StoredUser[]} */ (rows)[0];
@@ -47,7 +47,7 @@ export class MysqlRepository {
   /** @param {string} token @returns {Promise<import("../../types.js").User|undefined>} */
   async sessionUser(token) {
     const [rows] = await this.pool.execute(
-      "SELECT u.id,u.name,u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP()",
+      "SELECT u.id,u.name,u.email,p.avatar FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP()",
       [token],
     );
     return /** @type {import("../../types.js").User[]} */ (rows)[0];
@@ -56,10 +56,25 @@ export class MysqlRepository {
   async deleteSession(token) {
     await this.pool.execute("DELETE FROM sessions WHERE token_hash=?", [token]);
   }
+  /** @param {number} userId @param {{name:string,avatar:string|null}} data @returns {Promise<import("../../types.js").User>} */
+  async updateProfile(userId, { name, avatar }) {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.execute("UPDATE users SET name=? WHERE id=?", [name, userId]);
+      await connection.execute("INSERT INTO user_profiles (user_id,avatar) VALUES (?,?) ON DUPLICATE KEY UPDATE avatar=?", [userId, avatar, avatar]);
+      const [rows] = await connection.execute("SELECT u.id,u.name,u.email,p.avatar FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?", [userId]);
+      await connection.commit();
+      return /** @type {import("../../types.js").User[]} */ (rows)[0];
+    } catch (error) {
+      try { await connection.rollback(); } catch { /* Keep original error. */ }
+      throw error;
+    } finally { connection.release(); }
+  }
   /** @param {number} userId @returns {Promise<import("../../types.js").Note[]>} */
   async listNotes(userId) {
     const [rows] = await this.pool.execute(
-      "SELECT id,title,content,created_at,updated_at FROM notes WHERE user_id=? AND id NOT IN (SELECT note_id FROM note_trash) ORDER BY updated_at DESC,id DESC",
+      "SELECT id,title,content,created_at,updated_at,EXISTS(SELECT 1 FROM note_pins WHERE note_id=notes.id) AS pinned FROM notes WHERE user_id=? AND id NOT IN (SELECT note_id FROM note_trash) ORDER BY pinned DESC,updated_at DESC,id DESC",
       [userId],
     );
     return /** @type {import("../../types.js").Note[]} */ (rows);
@@ -83,7 +98,7 @@ export class MysqlRepository {
       id = /** @type {import("../../types.js").SqlResult} */ (result).insertId;
     }
     const [rows] = await this.pool.execute(
-      "SELECT id,title,content,created_at,updated_at FROM notes WHERE id=? AND user_id=?",
+      "SELECT id,title,content,created_at,updated_at,EXISTS(SELECT 1 FROM note_pins WHERE note_id=notes.id) AS pinned FROM notes WHERE id=? AND user_id=?",
       [id, userId],
     );
     return /** @type {import("../../types.js").Note[]} */ (rows)[0] || null;
@@ -95,6 +110,14 @@ export class MysqlRepository {
       [userId],
     );
     return /** @type {import("../../types.js").Note[]} */ (rows);
+  }
+  /** @param {number} userId @param {number} id @param {boolean} pinned @returns {Promise<boolean>} */
+  async setPinned(userId, id, pinned) {
+    const [rows] = await this.pool.execute("SELECT id FROM notes WHERE id=? AND user_id=? AND id NOT IN (SELECT note_id FROM note_trash)", [id, userId]);
+    if (!/** @type {{id:number}[]} */ (rows).length) return false;
+    if (pinned) await this.pool.execute("INSERT IGNORE INTO note_pins (note_id) SELECT id FROM notes WHERE id=? AND user_id=? AND id NOT IN (SELECT note_id FROM note_trash)", [id, userId]);
+    else await this.pool.execute("DELETE p FROM note_pins p JOIN notes n ON n.id=p.note_id WHERE n.id=? AND n.user_id=?", [id, userId]);
+    return true;
   }
   /** @param {number} userId @param {number} id @returns {Promise<boolean>} */
   async restoreNote(userId, id) {

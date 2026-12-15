@@ -1,5 +1,7 @@
 # Actual SonarQube result
 
+December 15 update: the purple theme, text-colour/underline editor, word count, database pins and editable profile/photo were added after this scan. The December 5 quality gate below is historical and does not certify these new changes. A new scan has not been run for this update.
+
 Verified December 5, 2026 using local SonarQube Community Build 26.11.0.134175 and official SonarScanner for NPM 5.0.2. Project: shine-notes. Profiles: Sonar way core for JavaScript and CSS. Sources: client/src and server/src; tests: client/test and server/test. Both LCOV reports imported.
 
 - Server processing succeeded for task 765c71f3-8031-4e14-9799-5b5643e19a60.

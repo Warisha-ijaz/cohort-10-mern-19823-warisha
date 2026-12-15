@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
+import { TextStyle, Color, FontFamily } from "@tiptap/extension-text-style";
 import { api } from "./api";
 import { useDialog } from "./useDialog";
 import "./styles.css";
@@ -143,20 +144,86 @@ export function AuthForm({ onLogin }) {
     </main>
   );
 }
+/** @param {{user:import("../../types.js").User,onSaved:(user:import("../../types.js").User)=>void,onClose:()=>void,onSessionExpired:()=>void}} props */
+function ProfileEditor({ user, onSaved, onClose, onSessionExpired }) {
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const [name, setName] = useState(user.name);
+  const [avatar, setAvatar] = useState(user.avatar || null);
+  const [busy, setBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function photo(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError("Choose a PNG, JPEG or WebP photo under 5 MB."); return;
+    }
+    setPhotoBusy(true);
+    try {
+      const image = await createImageBitmap(file);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 256;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Photo preview is unavailable.");
+        const size = Math.min(image.width, image.height);
+        context.fillStyle = "#ffffff"; context.fillRect(0, 0, 256, 256);
+        context.drawImage(image, (image.width - size) / 2, (image.height - size) / 2, size, size, 0, 0, 256, 256);
+        setAvatar(canvas.toDataURL("image/jpeg", 0.85));
+      } finally { image.close(); }
+    } catch { setError("This photo could not be opened. Please choose another image."); }
+    finally { setPhotoBusy(false); }
+  }
+  async function save(event) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const result = await api("/profile", { method: "PUT", body: JSON.stringify({ name: name.trim(), avatar }) });
+      if (mounted.current) onSaved(result.user);
+    } catch (e) {
+      if (!mounted.current) return;
+      if (e.status === 401) onSessionExpired();
+      else setError(e.message);
+    } finally { setBusy(false); }
+  }
+  return <form className="profile-card profile-form" onSubmit={save}>
+    <span className="avatar large">{avatar ? <img src={avatar} alt="Profile preview" /> : name.slice(0, 1).toUpperCase()}</span>
+    <label>Profile photo<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy || photoBusy} onChange={photo} /></label>
+    <small>PNG, JPEG or WebP, up to 5 MB. Photos are cropped to a square.</small>
+    {avatar && <button className="secondary" type="button" disabled={busy || photoBusy} onClick={() => setAvatar(null)}>Remove photo</button>}
+    <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={80} required disabled={busy} /></label>
+    <label>Email address<input value={user.email} readOnly /></label>
+    <small>Your sign-in email stays the same. Your notes are only accessible to your account.</small>
+    {error && <div role="alert" className="alert">{error}</div>}
+    <div className="profile-actions"><button className="primary" disabled={busy || photoBusy || name.trim().length < 2}>{busy ? "Saving…" : photoBusy ? "Preparing photo…" : "Save profile"}</button>
+      <button type="button" className="secondary" disabled={busy || photoBusy} onClick={onClose}>Back to notes</button></div>
+  </form>;
+}
 /** @param {import("../../types.js").NoteEditorProps} props */
 function NoteEditor({ note, onClose, onSaved, onSessionExpired }) {
   const [title, setTitle] = useState(note?.title || ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [dirty, setDirty] = useState(false),
-    [discarding, setDiscarding] = useState(false);
+    [discarding, setDiscarding] = useState(false),
+    [wordCount, setWordCount] = useState(0);
   const editor = useEditor({
+    shouldRerenderOnTransaction: true,
     extensions: [
-      StarterKit.configure({ underline: false }),
+      StarterKit,
+      TextStyle,
+      Color,
+      FontFamily,
       Placeholder.configure({ placeholder: "Start with a thought…" }),
     ],
     content: note?.content || "",
-    onUpdate: () => setDirty(true),
+    onCreate: ({ editor }) => setWordCount(editor.getText().trim().split(/\s+/u).filter(Boolean).length),
+    onUpdate: ({ editor }) => {
+      setDirty(true);
+      setWordCount(editor.getText().trim().split(/\s+/u).filter(Boolean).length);
+    },
     editorProps: {
       attributes: {
         "aria-label": "Note content",
@@ -166,7 +233,7 @@ function NoteEditor({ note, onClose, onSaved, onSessionExpired }) {
     },
   });
   useEffect(() => {
-    editor?.setEditable(!busy);
+    editor?.setEditable(!busy, false);
   }, [editor, busy]);
   function close() {
     if (busy) return;
@@ -209,11 +276,25 @@ function NoteEditor({ note, onClose, onSaved, onSessionExpired }) {
   const formats = [
     ["B", "Bold", "bold"],
     ["I", "Italic", "italic"],
+    ["U", "Underline", "underline"],
     ["H₂", "Heading", "heading"],
     ["•", "Bullet list", "bulletList"],
     ["1.", "Numbered list", "orderedList"],
-    ["❝", "Quote", "blockquote"],
+    ["❝", "Quote block", "blockquote"],
   ];
+  function formatSelection() {
+    if (!editor) return;
+    const chain = editor.chain().focus();
+    // Make formatting useful when the user has clicked a toolbar control
+    // without highlighting text. Existing text is formatted as a whole.
+    if (editor.state.selection.empty && editor.getText().trim()) chain.selectAll();
+    return chain;
+  }
+  const currentStyle = editor?.getAttributes?.("textStyle") || {};
+  const rgb = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(currentStyle.color || "");
+  const currentColour = rgb
+    ? "#" + rgb.slice(1).map((part) => Number(part).toString(16).padStart(2, "0")).join("")
+    : currentStyle.color || "#49336b";
   return (
     <div className="overlay">
       <section
@@ -254,12 +335,14 @@ function NoteEditor({ note, onClose, onSaved, onSessionExpired }) {
                 disabled={busy}
                 aria-label={label}
                 aria-pressed={editor?.isActive(type)}
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
-                  const chain = editor?.chain().focus();
+                  const chain = formatSelection();
                   if (type === "heading")
                     chain?.toggleHeading({ level: 2 }).run();
                   else if (type === "bold") chain?.toggleBold().run();
                   else if (type === "italic") chain?.toggleItalic().run();
+                  else if (type === "underline") chain?.toggleUnderline().run();
                   else if (type === "bulletList")
                     chain?.toggleBulletList().run();
                   else if (type === "orderedList")
@@ -270,7 +353,51 @@ function NoteEditor({ note, onClose, onSaved, onSessionExpired }) {
                 {symbol}
               </button>
             ))}
+            <label className="text-colour">
+              Text colour
+              <input type="color" aria-label="Text colour" value={currentColour} disabled={busy}
+                onChange={(e) => formatSelection()?.setColor(e.target.value).run()} />
+            </label>
+            <label className="font-control">Font
+              <select aria-label="Text font" disabled={busy} value={(currentStyle.fontFamily || "").replace(/["']/g, "")}
+                onChange={(event) => {
+                  const chain = formatSelection();
+                  if (event.target.value) chain?.setFontFamily(event.target.value).run();
+                  else chain?.unsetFontFamily().run();
+                }}>
+                <option value="">Default</option><option>Arial</option><option>Georgia</option>
+                <option>Verdana</option><option>Times New Roman</option><option>Courier New</option>
+              </select>
+            </label>
+            <label className="font-control">Symbols
+              <select aria-label="Insert special character" value="" disabled={busy}
+                onChange={(event) => {
+                  if (event.target.value) editor?.chain().focus().insertContent({ type: "text", text: event.target.value }).run();
+                }}>
+                <option value="">Insert symbol…</option>
+                {Array.from('@#$%^&*()_+:{}?><[]=!~/\\|;`').map((symbol) => <option key={symbol} value={symbol}>{symbol} — Insert character</option>)}
+                <option value={'"'}>" — Double quote</option>
+                <option value="'">' — Single quote</option>
+                <option value=",">, — Comma</option>
+                <option value="“">“ — Opening quote</option>
+                <option value="”">” — Closing quote</option>
+                <option value="•">• — Bullet</option>
+                <option value="◦">◦ — Hollow bullet</option>
+                <option value="▪">▪ — Square bullet</option>
+                <option value="✓">✓ — Check mark</option>
+                <option value="★">★ — Star</option>
+                <option value="→">→ — Arrow</option>
+                <option value="—">— — Dash</option>
+                <option value="…">… — Ellipsis</option>
+                <option value="©">© — Copyright</option>
+                <option value="♥">♥ — Heart</option>
+              </select>
+            </label>
+            <button type="button" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => formatSelection()?.unsetColor().run()}>
+              Reset colour
+            </button>
           </div>
+          <p className="format-hint">Select words to format them. Without a selection, formatting applies to all note text.</p>
           <EditorContent editor={editor} />
           {error && (
             <div className="alert" role="alert">
@@ -278,7 +405,7 @@ function NoteEditor({ note, onClose, onSaved, onSessionExpired }) {
             </div>
           )}
           <footer>
-            <span>{dirty ? "Unsaved changes" : "A space for your words"}</span>
+            <span>{wordCount} {wordCount === 1 ? "word" : "words"} · {dirty ? "Unsaved changes" : "A space for your words"}</span>
             <div>
               <button
                 type="button"
@@ -508,6 +635,23 @@ export function App() {
       if (session === sessionGeneration.current) setDeleteBusy(false);
     }
   }
+  async function togglePin(note) {
+    const session = sessionGeneration.current;
+    setTransferBusy(true);
+    setError("");
+    try {
+      await api(`/notes/${note.id}/pin`, { method: "PUT", body: JSON.stringify({ pinned: !note.pinned }) });
+      if (session !== sessionGeneration.current) return;
+      setNotes((prev) => prev.map((n) => n.id === note.id ? { ...n, pinned: !note.pinned } : n));
+      setNotice(note.pinned ? "Note unpinned." : "Note pinned to the top.");
+    } catch (e) {
+      if (session !== sessionGeneration.current) return;
+      if (e.status === 401) expired();
+      else setError(e.message);
+    } finally {
+      if (session === sessionGeneration.current) setTransferBusy(false);
+    }
+  }
   async function restore(id) {
     const session = sessionGeneration.current;
     setTransferBusy(true);
@@ -645,7 +789,7 @@ export function App() {
       `${n.title} ${strip(n.content)}`
         .toLowerCase()
         .includes(query.toLowerCase()),
-  );
+  ).sort((a, b) => active === "trash" ? 0 : Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   return (
     <div className="workspace">
       <aside className="sidebar">
@@ -695,7 +839,7 @@ export function App() {
           <small>Make a little space every day.</small>
         </div>
         <button className="profile" onClick={() => setProfile(true)}>
-          <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span>
+          <span className="avatar">{user.avatar ? <img src={user.avatar} alt="" /> : user.name.slice(0, 1).toUpperCase()}</span>
           <span>
             <strong>{user.name}</strong>
             <small>Personal workspace</small>
@@ -753,17 +897,8 @@ export function App() {
             <>
               <span className="eyebrow">YOUR CORNER</span>
               <h1>My profile</h1>
-              <div className="profile-card">
-                <span className="avatar large">
-                  {user.name[0].toUpperCase()}
-                </span>
-                <h2>{user.name}</h2>
-                <p>{user.email}</p>
-                <p>Your notes are only accessible to your account.</p>
-                <button className="secondary" onClick={() => setProfile(false)}>
-                  Back to notes
-                </button>
-              </div>
+              <ProfileEditor user={user} onClose={() => setProfile(false)} onSessionExpired={expired}
+                onSaved={(updated) => { setUser(updated); setNotice("Profile saved."); }} />
             </>
           ) : (
             <>
@@ -817,7 +952,10 @@ export function App() {
                       key={n.id}
                     >
                       <div className="note-meta">
-                        <span>PERSONAL NOTE</span>
+                        <span>{n.pinned && active !== "trash" ? "PINNED NOTE" : "PERSONAL NOTE"}</span>
+                        {active !== "trash" && <button className="pin-note" disabled={transferBusy}
+                          aria-label={`${n.pinned ? "Unpin" : "Pin"} ${n.title}`} aria-pressed={Boolean(n.pinned)}
+                          onClick={() => void togglePin(n)}>{n.pinned ? "Unpin" : "Pin"}</button>}
                         <button
                           disabled={transferBusy}
                           aria-label={

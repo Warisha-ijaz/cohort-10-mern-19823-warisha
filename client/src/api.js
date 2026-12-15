@@ -1,4 +1,4 @@
-/** @overload @param {'/auth/me'|'/auth/login'|'/auth/signup'} path @param {import('../../types.js').ApiOptions} [options] @returns {Promise<import('../../types.js').IdentityResult>} */
+/** @overload @param {'/auth/me'|'/auth/login'|'/auth/signup'|'/profile'} path @param {import('../../types.js').ApiOptions} [options] @returns {Promise<import('../../types.js').IdentityResult>} */
 /** @overload @param {'/notes'|'/trash'} path @returns {Promise<import('../../types.js').NoteListResult>} */
 /** @overload @param {'/notes/import'} path @param {import('../../types.js').ApiOptions} options @returns {Promise<import('../../types.js').ImportResult>} */
 /** @overload @param {string} path @param {import('../../types.js').ApiOptions} options @returns {Promise<import('../../types.js').SavedNoteResult|null>} */
