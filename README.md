@@ -80,7 +80,7 @@ The included server binds to localhost for development. Deployment needs HTTPS, 
 
 ## Submission
 
-The portal requires a **public GitHub repository URL** and a detailed README. Remove all local `.env` files and secrets from any archive you share. Include source, package-lock.json, schema, test files, and this README. Use feature branches and review changes before merging. This branch is prepared for mentor review through GitHub. It has not been submitted to the Shine portal. Deadline observed in the portal: January 11, 2027, 10:59 PM; no timezone label was shown. Follow your mentor's current instructions and AI-use rules.
+The portal requires a **public GitHub repository URL** and a detailed README. Remove all local `.env` files and secrets from any archive you share. Include source, package-lock.json, schema, test files, and this README. Use feature branches and review changes before merging. This branch is prepared for mentor review through GitHub. It has not been submitted to the Shine portal. Deadline observed in the portal: January 11, 2027, 10:59 PM; no timezone label was shown.
 
 ## Requirement notes
 
