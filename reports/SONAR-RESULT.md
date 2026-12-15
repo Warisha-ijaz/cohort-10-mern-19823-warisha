@@ -1,17 +1,12 @@
-# Actual SonarQube result
+# Actual SonarQube result — latest scan
 
-December 15 update: the purple theme, text-colour/underline editor, word count, database pins and editable profile/photo were added after this scan. The December 5 quality gate below is historical and does not certify these new changes. A new scan has not been run for this update.
+Verified December 16, 2026 using local SonarQube Community Build 26.11.0.134175 and SonarScanner for NPM 5.0.2. Project: shine-notes. Both backend/frontend LCOV reports imported. Profiles and gate were not weakened; no additional source exclusions were added.
 
-Verified December 5, 2026 using local SonarQube Community Build 26.11.0.134175 and official SonarScanner for NPM 5.0.2. Project: shine-notes. Profiles: Sonar way core for JavaScript and CSS. Sources: client/src and server/src; tests: client/test and server/test. Both LCOV reports imported.
+- Server task 96a167f8-4ded-43d5-8fe5-b60cbc33cb85 processed successfully.
+- Quality gate: OK. New-code coverage: 83.3% (threshold 80%). Overall coverage: 83.9%.
+- Open findings: 0; new violations: 0. The issue export contains 3 closed historical findings.
+- Duplication: 0.0%. Bugs: 0; vulnerabilities: 0; code smells: 0; security hotspots: 0.
+- Initial attempt timed out starting the embedded Node bridge. Retried using the installed Node executable; scanner completed, with a non-LTS Node version warning. Use Node 22.12+ or 24 LTS for repeat analysis. The temporary machine-path override was removed after scanning.
+- First completed analysis found an implicit profile submit-button type. Added type="submit", reran 25 frontend tests, typecheck/build, then rescanned to this passing result. Backend tests: 27 passed; real MySQL integration passed; dependency audit: zero vulnerabilities.
 
-- Server processing succeeded for task 765c71f3-8031-4e14-9799-5b5643e19a60.
-- Quality gate: OK. New-code coverage: 81.8% (threshold 80%). Overall coverage: 81.5%.
-- New violations: 0; open findings: 0. The JSON retains five CLOSED historical findings, not five unresolved issues.
-- Duplication: 0.0%. Bugs, vulnerabilities, code smells and security hotspots: 0 in the configured analysis.
-- Initial December 5 scan failed coverage (78.6%) and flagged a focus comparison. Added failure-path SQL tests and simplified keyboard focus-boundary handling using native :focus matching. Re-ran tests and analysis without reducing the gate or excluding source from coverage.
-
-The scanner recorded base Git revision 07b519e77f45932097d4e603ed92052053898a43 while analyzing the uncommitted local working files. Missing blame warnings reflect uncommitted edits. This result must not be described as a scan of the earlier merged PR.
-
-Evidence: sonar-gate.json, sonar-issues.json and sonar-measures.json. Dependency audit is separate (reports/dependency-audit.json, zero advisories at verification time). No credential is included in these reports.
-
-This is limited static analysis, not a guarantee of zero defects or comprehensive security. Community Build does not cover all critical injection vulnerabilities. Separate owner-isolation, SQL parameter binding and HTML sanitization checks passed. Local dashboard: http://127.0.0.1:9000/dashboard?id=shine-notes while the server runs.
+The scanner recorded local base revision 07b519e77f45932097d4e603ed92052053898a43 while analyzing current working files. That is not the GitHub branch revision. Exact source/test file hashes are provided in source-manifest.json; those files were synchronized to the published review branch. Missing blame warnings reflect the local uncommitted source tree. No portal submission or mentor merge is implied.

@@ -197,7 +197,7 @@ function ProfileEditor({ user, onSaved, onClose, onSessionExpired }) {
     <label>Email address<input value={user.email} readOnly /></label>
     <small>Your sign-in email stays the same. Your notes are only accessible to your account.</small>
     {error && <div role="alert" className="alert">{error}</div>}
-    <div className="profile-actions"><button className="primary" disabled={busy || photoBusy || name.trim().length < 2}>{busy ? "Saving…" : photoBusy ? "Preparing photo…" : "Save profile"}</button>
+    <div className="profile-actions"><button type="submit" className="primary" disabled={busy || photoBusy || name.trim().length < 2}>{busy ? "Saving…" : photoBusy ? "Preparing photo…" : "Save profile"}</button>
       <button type="button" className="secondary" disabled={busy || photoBusy} onClick={onClose}>Back to notes</button></div>
   </form>;
 }

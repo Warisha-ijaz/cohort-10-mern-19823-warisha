@@ -1,0 +1,62 @@
+{
+  "basePublishedCommit": "fff643b85e86335a885f2497fb2c9a8a390d8bd8",
+  "analysisTask": "96a167f8-4ded-43d5-8fe5-b60cbc33cb85",
+  "files": [
+    {
+      "file": "client/src/api.js",
+      "sha256": "a3e55c76c88d382a6d9cf5a9a65de2582a1a165eb871f5a7c8b4840fabca15ca"
+    },
+    {
+      "file": "client/src/entry.jsx",
+      "sha256": "3821c5ef2328a7fdf75dc73421a675d863f03b1002311a89f07d52ba08a2dd7f"
+    },
+    {
+      "file": "client/src/main.jsx",
+      "sha256": "e033a1b5a9518a81cc0c216a09c5870a62a09d6b0d2fff9bc35c572215e777cc"
+    },
+    {
+      "file": "client/src/styles.css",
+      "sha256": "48c0eb5b781cc5f796d158c107e6f70435e334f9a1f768ca2e2f9d01a3ff89dc"
+    },
+    {
+      "file": "client/src/useDialog.js",
+      "sha256": "b2a2410d22cd32753c98334b09d0da2ec96aba5740a6bd3a6e757bf192646cd5"
+    },
+    {
+      "file": "server/src/app.js",
+      "sha256": "c6ebc1ecee7a995e93189fd405a09d901f54d3743382677e06ec00e8090fb4b6"
+    },
+    {
+      "file": "server/src/db.js",
+      "sha256": "a1e53a97587ab1b9b45370acf7965a904c57adecee4c522753764b4d2ec010f5"
+    },
+    {
+      "file": "server/src/index.js",
+      "sha256": "96dae282d04dbf97118cae0811aa2f99f7e765f8882924376648277e673aaa8b"
+    },
+    {
+      "file": "server/src/setup-db.js",
+      "sha256": "ba36501605e15477a7bc343069acacd281062bd332a15d00f364c0edc46dc77f"
+    },
+    {
+      "file": "client/test/api.test.jsx",
+      "sha256": "7ee1f18357ed4e5c3f94c305d259d5a203c8e30d048469ad176ade0fe57add51"
+    },
+    {
+      "file": "client/test/app.test.jsx",
+      "sha256": "836d4017a2b9b8432494a93cae927a3e4e58781ffaf951935403e58bcf5ea6d9"
+    },
+    {
+      "file": "client/test/setup.js",
+      "sha256": "90ec9100c29e008c3d9194acd818e2cfa6dc6e177154bc8e10c5959aa35619ed"
+    },
+    {
+      "file": "client/test/styleMock.cjs",
+      "sha256": "8222b8169ee86f25cdccd84d340340060ae3f0cff55e2ea9d344d7c332733b71"
+    },
+    {
+      "file": "server/test/app.test.js",
+      "sha256": "a98399360444f57db8006264db762fe803900e23a6cb8839cd55f4cf10619ce8"
+    }
+  ]
+}

@@ -1,5 +1,10 @@
 # Verification status
 
+## Fresh final scan — December 16, 2026
+
+This section supersedes earlier scan-pending notes below. Quality gate OK; new-code coverage 83.3%, overall 83.9%, duplication 0%, zero open findings. Task 96a167f8-4ded-43d5-8fe5-b60cbc33cb85. Fixed explicit profile submit type and reran 25 frontend tests/typecheck/build. Combined with 27 backend tests, 52 tests pass. Real MySQL integration and zero-vulnerability audit passed in the same verification cycle. GitHub review branch updated; no portal submission or mentor merge performed. Source manifest identifies analyzed files. See reports/SONAR-RESULT.md for scanner warnings and limits.
+
+
 ## Local feature update — December 15, 2026
 
 Final follow-up verification: 27 backend + 25 frontend tests passed (52 total); typecheck, build and real MySQL integration passed. Added draft formatting/symbol insertion, photo resizing/removal/failure-path and atomic profile rollback checks. Backend line coverage 90.14%, frontend 83.88%. Fresh dependency audit: zero vulnerabilities. Fresh Sonar analysis is pending project-token confirmation; no new gate result is claimed.
